@@ -156,22 +156,33 @@ class AIDiagnosticsSuite:
         if self.shap_explainer is not None:
             try:
                 shap_vals = self.shap_explainer.shap_values(X_single)
+                shap_arr = np.array(shap_vals)
                 if isinstance(shap_vals, list):
-                    class_shap = shap_vals[pred_class_id][0]
+                    # Old SHAP: list of (n_samples, n_features) arrays, one per class
+                    class_shap = np.array(shap_vals[pred_class_id]).flatten()
+                elif shap_arr.ndim == 3:
+                    # New SHAP (≥0.40): shape (n_samples, n_features, n_classes)
+                    class_shap = shap_arr[0, :, pred_class_id]
+                elif shap_arr.ndim == 2:
+                    # Shape (n_samples, n_features)
+                    class_shap = shap_arr[0]
                 else:
-                    class_shap = shap_vals[0]
+                    class_shap = shap_arr.flatten()
             except Exception:
                 class_shap = np.abs(X_single.iloc[0].values) * 0.1
         else:
             # Fallback to feature importance weights
             class_shap = self.fault_classifier.feature_importances_
-            
+
+        # Guarantee class_shap is a flat 1D numpy array before indexing
+        class_shap = np.array(class_shap).flatten()
+
         top_indices = np.argsort(np.abs(class_shap))[-3:][::-1]
         top_features = [
             {
-                "feature": self.feature_names[i],
-                "shap_weight": float(np.round(class_shap[i], 3)),
-                "val": float(np.round(X_single.iloc[0, i], 2))
+                "feature": self.feature_names[int(i)],
+                "shap_weight": float(np.round(float(class_shap[int(i)]), 3)),
+                "val": float(np.round(float(X_single.iloc[0, int(i)]), 2))
             }
             for i in top_indices
         ]

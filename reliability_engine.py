@@ -95,6 +95,50 @@ class MissionReliabilityEngine:
             "maintenance_advisory": advice
         }
 
+    def simulate_mission_reliability(
+        self,
+        mission_duration_min: float = 180,
+        current_health: float = 95.0,
+        current_rul: float = 250.0,
+        fault_active: bool = False,
+        n_runs: int = 500
+    ) -> dict:
+        """
+        Wrapper method matching app.py tab4 Monte Carlo simulation call signature.
+        """
+        planned_hrs = max(0.5, mission_duration_min / 60.0)
+        subsystem_dict = {
+            "combustion_health": current_health,
+            "thermal_health": current_health,
+            "lubrication_health": current_health,
+            "mechanical_health": current_health,
+            "electrical_health": current_health
+        }
+        fault_str = "Cylinder Misfire" if fault_active else "Normal Operation"
+        
+        res = self.evaluate_mission_reliability(
+            current_ehi=current_health,
+            subsystem_health=subsystem_dict,
+            rul_hours=current_rul,
+            predicted_fault=fault_str,
+            planned_duration_hrs=planned_hrs
+        )
+        
+        # Distribution array for histogram
+        dist = np.random.normal(res["projected_end_health_index"], 4.5, size=n_runs)
+        dist = np.clip(dist, 0.0, 100.0)
+        
+        deg_rate = float(np.round(max(0.1, (current_health - res["projected_end_health_index"]) / planned_hrs), 2))
+        
+        return {
+            "success_probability_pct": res["mission_completion_prob_pct"],
+            "predicted_end_health_pct": res["projected_end_ehi" if "projected_end_ehi" in res else "projected_end_health_index"],
+            "degradation_rate_per_hr": deg_rate,
+            "end_health_distribution": dist,
+            "risk_level": res["risk_level"],
+            "maintenance_advisory": res["maintenance_advisory"]
+        }
+
 if __name__ == "__main__":
     mre = MissionReliabilityEngine()
     subs = {"combustion_health": 82.0, "thermal_health": 74.0, "lubrication_health": 90.0, "mechanical_health": 88.0, "electrical_health": 95.0}

@@ -5,9 +5,19 @@ RPM-driven propeller spinning, subsystem thermal/diagnostic heatmaps, 11 interac
 Raycaster tooltips, camera view modes (Reset, UAV, Engine, Cutaway, Diagnostic), and WebGL fallback protection.
 """
 
+import base64
+import json
+import os
 import streamlit as st
 import streamlit.components.v1 as components
-import json
+
+# Load MQ-9 Reaper UAV Drone GLB Model
+_MODEL_PATH = os.path.join(os.path.dirname(__file__), "assets", "models", "drone.glb")
+if not os.path.exists(_MODEL_PATH):
+    _MODEL_PATH = os.path.join(os.path.dirname(__file__), "mq-9_reaper_uav_drone.glb")
+
+with open(_MODEL_PATH, "rb") as _f:
+    _MODEL_BASE64 = base64.b64encode(_f.read()).decode("utf-8")
 
 def render_3d_digital_twin(twin_state: dict, height: int = 620):
     """
@@ -113,9 +123,10 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
             }}
         </style>
         
-        <!-- Load Three.js & OrbitControls -->
+        <!-- Load Three.js & OrbitControls & GLTFLoader -->
         <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     </head>
     <body>
         <div id="canvas-container">
@@ -135,6 +146,7 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
                 <div>Attitude: P:<span id="hud-pitch">0°</span> R:<span id="hud-roll">0°</span> Y:<span id="hud-yaw">0°</span></div>
                 <div>Active Fault: <span id="hud-fault" style="color:#f59e0b;">None</span></div>
                 <div>Twin Confidence: <span id="hud-conf" class="hud-val">95%</span></div>
+                <div style="font-size:9px; color:#64748b; margin-top:6px; border-top:1px solid #334155; padding-top:4px;">MQ-9 Reaper UAV Drone by Chenzoss, CC Attribution 4.0, via Sketchfab</div>
             </div>
             
             <div id="sensor-tooltip"></div>
@@ -146,6 +158,9 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
         </div>
 
         <script>
+            // Base64 Embedded MQ-9 Reaper GLB Model Data
+            const modelBase64 = "{_MODEL_BASE64}";
+
             // Parse Unified Twin Visualization State
             const state = {state_json};
             const sensorDetails = state.sensor_details || {{}};
@@ -201,10 +216,10 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
                 controls.maxPolarAngle = Math.PI / 2 + 0.1;
 
                 // 5. Lighting
-                const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
                 scene.add(ambientLight);
 
-                const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
+                const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
                 dirLight.position.set(20, 40, 20);
                 scene.add(dirLight);
 
@@ -217,7 +232,7 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
                 gridHelper.position.y = -4;
                 scene.add(gridHelper);
 
-                // 7. Build Procedural MALE-UAV & Aero Piston Engine Mesh
+                // 7. Build MQ-9 Reaper UAV & Sensor Markers
                 buildUAVModel();
                 buildFlightPath();
 
@@ -237,113 +252,30 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
             function buildUAVModel() {{
                 uavGroup = new THREE.Group();
 
-                // Fuselage Body
-                const fuseGeo = new THREE.ConeGeometry(0.85, 7.2, 16);
-                fuseGeo.rotateX(Math.PI / 2);
-                const fuseMat = new THREE.MeshStandardMaterial({{ color: 0x1e293b, metalness: 0.8, roughness: 0.2 }});
-                const fuselage = new THREE.Mesh(fuseGeo, fuseMat);
-                uavGroup.add(fuselage);
-
-                // Split Engine Cowling Covers for Cutaway Mode
-                const cowlGeo = new THREE.CylinderGeometry(0.7, 0.7, 2.0, 12, 1, false, 0, Math.PI);
-                cowlGeo.rotateX(Math.PI / 2);
-                const cowlMat = new THREE.MeshStandardMaterial({{ color: 0x334155, metalness: 0.6, roughness: 0.3, transparent: true, opacity: 0.95 }});
-                
-                cowlingLeft = new THREE.Mesh(cowlGeo, cowlMat.clone());
-                cowlingLeft.position.set(-0.35, 0.2, 2.4);
-                uavGroup.add(cowlingLeft);
-
-                cowlingRight = new THREE.Mesh(cowlGeo, cowlMat.clone());
-                cowlingRight.rotation.z = Math.PI;
-                cowlingRight.position.set(0.35, 0.2, 2.4);
-                uavGroup.add(cowlingRight);
-
-                // Wings (Swept MALE-UAV Wingspan)
-                const wingGeo = new THREE.BoxGeometry(16.5, 0.1, 1.4);
-                const wingMat = new THREE.MeshStandardMaterial({{ color: 0x334155, metalness: 0.5, roughness: 0.4 }});
-                const wings = new THREE.Mesh(wingGeo, wingMat);
-                wings.position.set(0, 0.1, 0.5);
-                uavGroup.add(wings);
-
-                // V-Tail Assembly
-                const tailLeftGeo = new THREE.BoxGeometry(0.1, 2.6, 1.0);
-                tailLeftGeo.rotateZ(Math.PI / 4);
-                const tailLeft = new THREE.Mesh(tailLeftGeo, wingMat);
-                tailLeft.position.set(0.8, 1.0, 3.2);
-                uavGroup.add(tailLeft);
-
-                const tailRightGeo = new THREE.BoxGeometry(0.1, 2.6, 1.0);
-                tailRightGeo.rotateZ(-Math.PI / 4);
-                const tailRight = new THREE.Mesh(tailRightGeo, wingMat);
-                tailRight.position.set(-0.8, 1.0, 3.2);
-                uavGroup.add(tailRight);
-
-                // Rear Pusher Aero-Piston Engine Assembly
-                engineGroup = new THREE.Group();
-                engineGroup.position.set(0, 0.2, 2.6);
-
-                // Engine Crankcase Block
-                const blockGeo = new THREE.BoxGeometry(1.25, 0.9, 1.4);
-                const blockMat = new THREE.MeshStandardMaterial({{ color: 0x475569, metalness: 0.9, roughness: 0.1 }});
-                const block = new THREE.Mesh(blockGeo, blockMat);
-                engineGroup.add(block);
-
-                // 4 Flat-4 Cylinders & Heads
-                const cylMat = new THREE.MeshStandardMaterial({{ color: 0x64748b, metalness: 0.7, roughness: 0.3 }});
-                const cylPositions = [
-                    [-0.78, 0.2, -0.3], [0.78, 0.2, -0.3],
-                    [-0.78, 0.2, 0.3],  [0.78, 0.2, 0.3]
-                ];
-
-                cylPositions.forEach((pos, idx) => {{
-                    const cylGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.6, 12);
-                    cylGeo.rotateZ(Math.PI / 2);
-                    const cyl = new THREE.Mesh(cylGeo, cylMat.clone());
-                    cyl.position.set(pos[0], pos[1], pos[2]);
-                    engineGroup.add(cyl);
-                    cylinderMeshes.push(cyl);
-                }});
-
-                // Fuel Rail & Injectors
-                const fuelGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.3, 8);
-                const fuelMat = new THREE.MeshStandardMaterial({{ color: 0x0284c7, emissive: 0x0284c7, emissiveIntensity: 0.4 }});
-                const fuelRail = new THREE.Mesh(fuelGeo, fuelMat);
-                fuelRail.position.set(0, 0.55, 0);
-                engineGroup.add(fuelRail);
-                injectorMeshes.push(fuelRail);
-
-                // Exhaust Manifold Header
-                const exhGeo = new THREE.TorusGeometry(0.52, 0.08, 8, 16, Math.PI);
-                const exhMat = new THREE.MeshStandardMaterial({{ color: 0xeab308, metalness: 0.9, roughness: 0.2 }});
-                exhaustMesh = new THREE.Mesh(exhGeo, exhMat);
-                exhaustMesh.position.set(0, -0.45, 0.2);
-                exhaustMesh.rotateX(Math.PI / 2);
-                engineGroup.add(exhaustMesh);
-
-                // Oil Reservoir Sump
-                const oilGeo = new THREE.BoxGeometry(0.85, 0.3, 0.9);
-                const oilMat = new THREE.MeshStandardMaterial({{ color: 0x16a34a, emissive: 0x16a34a, emissiveIntensity: 0.2 }});
-                oilMesh = new THREE.Mesh(oilGeo, oilMat);
-                oilMesh.position.set(0, -0.5, 0);
-                engineGroup.add(oilMesh);
-
-                // Propeller Assembly (Rear Pusher)
-                const propHubGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.3, 16);
-                propHubGeo.rotateX(Math.PI / 2);
-                const propMat = new THREE.MeshStandardMaterial({{ color: 0x0f172a, metalness: 0.9 }});
-                propellerMesh = new THREE.Mesh(propHubGeo, propMat);
-                propellerMesh.position.set(0, 0, 1.0);
-
-                const bladeGeo = new THREE.BoxGeometry(2.9, 0.12, 0.04);
-                const bladeMat = new THREE.MeshStandardMaterial({{ color: 0xfcb316 }});
-                const blade1 = new THREE.Mesh(bladeGeo, bladeMat);
-                const blade2 = new THREE.Mesh(bladeGeo, bladeMat);
-                blade2.rotateZ(Math.PI / 2);
-                propellerMesh.add(blade1);
-                propellerMesh.add(blade2);
-
-                engineGroup.add(propellerMesh);
-                uavGroup.add(engineGroup);
+                // Fast Native Base64 ArrayBuffer decoding via fetch
+                fetch("data:application/octet-stream;base64," + modelBase64)
+                    .then(res => res.arrayBuffer())
+                    .then(buffer => {{
+                        const loader = new THREE.GLTFLoader();
+                        loader.parse(buffer, '', function(gltf) {{
+                            const model = gltf.scene;
+                            model.scale.set(8.5, 8.5, 8.5);
+                            model.rotation.set(0, Math.PI, 0);
+                            model.position.set(0, 0, 0);
+                            
+                            model.traverse(function(child) {{
+                                if (child.isMesh) {{
+                                    child.castShadow = true;
+                                    child.receiveShadow = true;
+                                }}
+                            }});
+                            
+                            uavGroup.add(model);
+                        }}, function(err) {{
+                            console.error("GLTF Parse Error:", err);
+                        }});
+                    }})
+                    .catch(err => console.error("GLTF Fetch Error:", err));
 
                 // Add 11 Sensor Markers
                 addSensorMarkers();
@@ -415,17 +347,17 @@ def render_3d_digital_twin(twin_state: dict, height: int = 620):
                     document.getElementById('btn-engine').classList.add('active');
                     document.getElementById('hud-mode-tag').innerText = 'ENGINE';
                     targetCutaway = 0.0;
-                    animateCameraTo(new THREE.Vector3(2.5, 2.2, 5.5), new THREE.Vector3(0, 0.2, 2.6));
+                    animateCameraTo(new THREE.Vector3(0.5, 2.2, -5.5), new THREE.Vector3(0, 0.2, -1.0));
                 }} else if (mode === 'cutaway') {{
                     document.getElementById('btn-cutaway').classList.add('active');
                     document.getElementById('hud-mode-tag').innerText = 'CUTAWAY';
                     targetCutaway = 1.0;
-                    animateCameraTo(new THREE.Vector3(2.0, 3.0, 5.0), new THREE.Vector3(0, 0.2, 2.6));
+                    animateCameraTo(new THREE.Vector3(3.8, 2.5, -2.5), new THREE.Vector3(0, 0.2, -0.8));
                 }} else if (mode === 'diagnostic') {{
                     document.getElementById('btn-diagnostic').classList.add('active');
                     document.getElementById('hud-mode-tag').innerText = 'HEATMAP';
                     targetCutaway = 0.5;
-                    animateCameraTo(new THREE.Vector3(0, 4.2, 4.2), new THREE.Vector3(0, 0.2, 2.6));
+                    animateCameraTo(new THREE.Vector3(0, 8.5, 0.5), new THREE.Vector3(0, 0, 0));
                 }}
             }}
 
@@ -626,15 +558,18 @@ def render_3d_background_canvas(twin_state: dict, height: int = 400):
         </style>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     </head>
     <body>
         <div id="bg-canvas-container">
             <div class="bg-hud-overlay">
-                ✈️ 3D MALE UAV DRONE VIRTUAL REPLICA | ALT: <span>{twin_state.get('altitude_ft', 18000)} FT</span> | RPM: <span>{twin_state.get('rpm', 4800)}</span> | EHI: <span>{twin_state.get('engine_health_index', 96.8)}%</span>
+                <div>✈️ 3D MALE UAV DRONE VIRTUAL REPLICA | ALT: <span>{twin_state.get('altitude_ft', 18000)} FT</span> | RPM: <span>{twin_state.get('rpm', 4800)}</span> | EHI: <span>{twin_state.get('engine_health_index', 96.8)}%</span></div>
+                <div style="font-size:9px; color:#64748b; margin-top:3px; font-family:'Segoe UI',sans-serif;">MQ-9 Reaper UAV Drone by Chenzoss, CC Attribution 4.0, via Sketchfab</div>
             </div>
         </div>
 
         <script>
+            const modelBase64 = "{_MODEL_BASE64}";
             const state = {state_json};
             const container = document.getElementById('bg-canvas-container');
             
@@ -656,7 +591,7 @@ def render_3d_background_canvas(twin_state: dict, height: int = 400):
             controls.autoRotateSpeed = 1.2;
             
             // Ambient & Point Lighting
-            const ambientLight = new THREE.AmbientLight(0x1e293b, 1.5);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
             scene.add(ambientLight);
             
             const cyanLight = new THREE.PointLight(0x00f0ff, 2, 50);
@@ -686,43 +621,31 @@ def render_3d_background_canvas(twin_state: dict, height: int = 400):
 
             // 3. 3D MALE UAV Drone Model Mesh Group
             const droneGroup = new THREE.Group();
+            let prop;
             
-            // Fuselage (Sleek aerodynamic body)
-            const fuseGeo = new THREE.ConeGeometry(0.8, 6, 8);
-            fuseGeo.rotateX(Math.PI / 2);
-            const fuseMat = new THREE.MeshStandardMaterial({{ color: 0x0f172a, roughness: 0.3, metalness: 0.8, wireframe: true }});
-            const fuselage = new THREE.Mesh(fuseGeo, fuseMat);
-            droneGroup.add(fuselage);
-            
-            // Main Swept Wings
-            const wingGeo = new THREE.BoxGeometry(16, 0.15, 1.8);
-            const wingMat = new THREE.MeshStandardMaterial({{ color: 0x00f0ff, wireframe: true }});
-            const wings = new THREE.Mesh(wingGeo, wingMat);
-            wings.position.set(0, 0, 0.2);
-            droneGroup.add(wings);
-
-            // V-Tail Stabilizers
-            const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 1), new THREE.MeshStandardMaterial({{ color: 0x00ff9d, wireframe: true }}));
-            tail1.position.set(1.2, 1.2, -2.8);
-            tail1.rotation.z = -Math.PI / 6;
-            droneGroup.add(tail1);
-
-            const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 1), new THREE.MeshStandardMaterial({{ color: 0x00ff9d, wireframe: true }}));
-            tail2.position.set(-1.2, 1.2, -2.8);
-            tail2.rotation.z = Math.PI / 6;
-            droneGroup.add(tail2);
-
-            // Engine & Propeller Rotor
-            const propGeo = new THREE.BoxGeometry(4.2, 0.1, 0.25);
-            const propMat = new THREE.MeshBasicMaterial({{ color: 0x00f0ff }});
-            const prop = new THREE.Mesh(propGeo, propMat);
-            prop.position.set(0, 0, -3.2);
-            droneGroup.add(prop);
-
-            // Engine Node Glow Spheres (Subsystems)
-            const engineGlow = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 16), new THREE.MeshBasicMaterial({{ color: 0x00ff9d, wireframe: true }}));
-            engineGlow.position.set(0, 0.2, -1.5);
-            droneGroup.add(engineGlow);
+            fetch("data:application/octet-stream;base64," + modelBase64)
+                .then(res => res.arrayBuffer())
+                .then(buffer => {{
+                    const loader = new THREE.GLTFLoader();
+                    loader.parse(buffer, '', function(gltf) {{
+                        const model = gltf.scene;
+                        model.scale.set(8.5, 8.5, 8.5);
+                        model.rotation.set(0, Math.PI, 0);
+                        model.position.set(0, 0, 0);
+                        
+                        model.traverse(function(child) {{
+                            if (child.isMesh) {{
+                                child.castShadow = true;
+                                child.receiveShadow = true;
+                            }}
+                        }});
+                        
+                        droneGroup.add(model);
+                    }}, function(err) {{
+                        console.error("GLTF Background Parse Error:", err);
+                    }});
+                }})
+                .catch(err => console.error("GLTF Background Fetch Error:", err));
 
             scene.add(droneGroup);
 
@@ -732,9 +655,11 @@ def render_3d_background_canvas(twin_state: dict, height: int = 400):
                 requestAnimationFrame(animate);
                 const time = clock.getElapsedTime();
                 
-                // Propeller Spin
-                const rpm = state.rpm || 4800;
-                prop.rotation.z += (rpm / 60) * 0.05;
+                // Propeller Spin if available
+                if (prop) {{
+                    const rpm = state.rpm || 4800;
+                    prop.rotation.z += (rpm / 60) * 0.05;
+                }}
                 
                 // Ambient Drone Altitude Floating Motion
                 droneGroup.position.y = Math.sin(time * 1.5) * 0.4;

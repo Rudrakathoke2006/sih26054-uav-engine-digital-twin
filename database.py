@@ -214,13 +214,15 @@ class AeroTwinDatabase:
                 return dict(row)
             return {}
 
-    def get_telemetry_history(self, engine_id: str = "ENG-001", limit: int = 100) -> pd.DataFrame:
-        """Queries recent telemetry history dataframe."""
+    def fetch_session_telemetry(self, session_id: str = "SESS_ISR-042") -> list:
+        """Queries historical telemetry frames recorded for a specific session ID."""
         with self.get_connection() as conn:
-            df = pd.read_sql_query("""
-                SELECT * FROM engine_telemetry WHERE engine_id = ? ORDER BY telemetry_id DESC LIMIT ?
-            """, conn, params=(engine_id, limit))
-            return df.iloc[::-1]
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT * FROM engine_telemetry WHERE session_id = ? ORDER BY telemetry_id ASC
+            """, (session_id,))
+            rows = cursor.fetchall()
+            return [dict(r) for r in rows]
 
 if __name__ == "__main__":
     db = AeroTwinDatabase()
